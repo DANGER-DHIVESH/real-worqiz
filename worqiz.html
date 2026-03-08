@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>WORQIZ Prototype</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<style>
+
+body{
+font-family:Arial;
+margin:0;
+background:#f4f6fb;
+}
+
+header{
+background:#111827;
+color:white;
+padding:15px;
+text-align:center;
+}
+
+.container{
+max-width:900px;
+margin:auto;
+padding:20px;
+}
+
+.card{
+background:white;
+padding:20px;
+border-radius:10px;
+box-shadow:0 2px 10px rgba(0,0,0,0.08);
+margin-bottom:20px;
+}
+
+input,select,textarea{
+width:100%;
+padding:10px;
+margin:6px 0;
+border-radius:6px;
+border:1px solid #ccc;
+}
+
+button{
+background:#2563eb;
+color:white;
+border:none;
+padding:10px 15px;
+border-radius:6px;
+cursor:pointer;
+}
+
+button:hover{
+background:#1e40af;
+}
+
+.logout{
+background:#ef4444;
+}
+
+.sos{
+background:#dc2626;
+}
+
+.hidden{
+display:none;
+}
+
+.job{
+border-bottom:1px solid #eee;
+padding:10px 0;
+}
+
+#map{
+height:300px;
+margin-top:10px;
+}
+
+#workerMap{
+height:300px;
+margin-top:10px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+<h2>WORQIZ – Safe Local Job Marketplace</h2>
+</header>
+
+<div class="container">
+
+<div id="home" class="card">
+
+<h3>Find Local Jobs Instantly</h3>
+
+<button onclick="showRegister()">Register</button>
+<button onclick="showLogin()">Login</button>
+
+</div>
+
+<div id="register" class="card hidden">
+
+<h3>Create Account</h3>
+
+<input id="name" placeholder="Full Name">
+
+<input id="email" placeholder="Email">
+
+<input id="password" type="password" placeholder="Password">
+
+<select id="role">
+<option>Worker</option>
+<option>Agent</option>
+<option>Owner</option>
+</select>
+
+<label>Health Issues</label>
+<textarea id="health"></textarea>
+
+<button onclick="register()">Register</button>
+
+</div>
+
+<div id="login" class="card hidden">
+
+<h3>Login</h3>
+
+<input id="loginEmail" placeholder="Email">
+
+<input id="loginPassword" type="password" placeholder="Password">
+
+<button onclick="login()">Login</button>
+
+</div>
+
+<div id="verifyScreen" class="card hidden">
+
+<h3>AI Verification Running...</h3>
+
+</div>
+
+<div id="workerDashboard" class="hidden">
+
+<div class="card">
+
+<h3>Worker Dashboard</h3>
+
+<button class="logout" onclick="logout()">Logout</button>
+
+<p id="verificationStatus"></p>
+
+<button onclick="startTracking()">📍 Start Live Tracking</button>
+
+<button class="sos" onclick="sendSOS()">🚨 SOS</button>
+
+<div id="workerMap"></div>
+
+</div>
+
+<div class="card">
+
+<h3>Jobs</h3>
+
+<div id="jobsList"></div>
+
+</div>
+
+</div>
+
+<div id="ownerDashboard" class="hidden">
+
+<div class="card">
+
+<h3>Owner / Agent Dashboard</h3>
+
+<button class="logout" onclick="logout()">Logout</button>
+
+</div>
+
+<div class="card">
+
+<h3>Post Job</h3>
+
+<input id="jobTitle" placeholder="Job Title">
+
+<input id="salary" placeholder="Salary">
+
+<input id="ownerName" placeholder="Owner Name">
+
+<input id="phone" placeholder="Phone">
+
+<input id="time" placeholder="Work Time">
+
+<div id="map"></div>
+
+<button onclick="postJob()">Post Job</button>
+
+</div>
+
+<div class="card">
+
+<h3>Your Jobs</h3>
+
+<div id="ownerJobs"></div>
+
+</div>
+
+</div>
+
+</div>
+
+<script>
+
+let users = JSON.parse(localStorage.getItem("users")) || [];
+let jobs = JSON.parse(localStorage.getItem("jobs")) || [];
+let complaints = JSON.parse(localStorage.getItem("complaints")) || [];
+
+let currentUser=null;
+let jobLocation=null;
+
+function hideAll(){
+document.getElementById("home").classList.add("hidden");
+document.getElementById("register").classList.add("hidden");
+document.getElementById("login").classList.add("hidden");
+}
+
+function showRegister(){
+hideAll();
+document.getElementById("register").classList.remove("hidden");
+}
+
+function showLogin(){
+hideAll();
+document.getElementById("login").classList.remove("hidden");
+}
+
+function register(){
+
+let name=document.getElementById("name").value;
+let email=document.getElementById("email").value;
+let password=document.getElementById("password").value;
+let role=document.getElementById("role").value;
+let health=document.getElementById("health").value;
+
+let user={name,email,password,role,health,verified:false};
+
+users.push(user);
+localStorage.setItem("users",JSON.stringify(users));
+
+currentUser=user;
+
+if(role==="Worker"){
+startVerification();
+}else{
+showOwnerDashboard();
+}
+
+}
+
+function startVerification(){
+
+hideAll();
+document.getElementById("verifyScreen").classList.remove("hidden");
+
+setTimeout(()=>{
+currentUser.verified=true;
+localStorage.setItem("users",JSON.stringify(users));
+showWorkerDashboard();
+},2000);
+
+}
+
+function login(){
+
+let email=document.getElementById("loginEmail").value;
+let password=document.getElementById("loginPassword").value;
+
+let user=users.find(u=>u.email===email && u.password===password);
+
+if(!user){
+alert("Invalid Login");
+return;
+}
+
+currentUser=user;
+
+if(user.role==="Worker"){
+showWorkerDashboard();
+}else{
+showOwnerDashboard();
+}
+
+}
+
+function logout(){
+
+currentUser=null;
+
+document.getElementById("workerDashboard").classList.add("hidden");
+document.getElementById("ownerDashboard").classList.add("hidden");
+
+document.getElementById("home").classList.remove("hidden");
+
+}
+
+function showWorkerDashboard(){
+
+document.getElementById("verifyScreen").classList.add("hidden");
+document.getElementById("workerDashboard").classList.remove("hidden");
+
+document.getElementById("verificationStatus").innerText =
+"Verification: "+(currentUser.verified?"Verified":"Pending");
+
+loadJobs();
+
+}
+
+function showOwnerDashboard(){
+
+document.getElementById("login").classList.add("hidden");
+document.getElementById("register").classList.add("hidden");
+
+document.getElementById("ownerDashboard").classList.remove("hidden");
+
+initMap();
+loadOwnerJobs();
+
+}
+
+function postJob(){
+
+let title=document.getElementById("jobTitle").value;
+let salary=document.getElementById("salary").value;
+let ownerName=document.getElementById("ownerName").value;
+let phone=document.getElementById("phone").value;
+let time=document.getElementById("time").value;
+
+let job={
+title,
+salary,
+ownerName,
+phone,
+time,
+location:jobLocation,
+postedBy:currentUser.email,
+workerName:null,
+workerHealth:"",
+status:"Open",
+paymentStatus:"Pending",
+rating:null,
+feedback:""
+};
+
+jobs.push(job);
+
+localStorage.setItem("jobs",JSON.stringify(jobs));
+
+loadOwnerJobs();
+
+}
+
+function payForJob(index){
+
+jobs[index].paymentStatus="Paid";
+
+localStorage.setItem("jobs",JSON.stringify(jobs));
+
+alert("Payment secured in WORQIZ system");
+
+loadOwnerJobs();
+
+}
+
+function completeJob(index){
+
+let rating=prompt("Rate worker (1-5)");
+let feedback=prompt("Feedback");
+
+jobs[index].status="Completed";
+jobs[index].paymentStatus="Released";
+jobs[index].rating=rating;
+jobs[index].feedback=feedback;
+
+localStorage.setItem("jobs",JSON.stringify(jobs));
+
+loadOwnerJobs();
+
+}
+
+function loadOwnerJobs(){
+
+let container=document.getElementById("ownerJobs");
+container.innerHTML="";
+
+jobs.forEach((job,i)=>{
+
+if(job.postedBy===currentUser.email){
+
+container.innerHTML+=`
+
+<div class="job">
+
+<b>${job.title}</b><br>
+
+Worker: ${job.workerName||"None"}<br>
+Health: ${job.workerHealth||"N/A"}<br>
+
+Status: ${job.status}<br>
+Payment: ${job.paymentStatus}
+
+<br><br>
+
+${job.paymentStatus==="Pending" ? `<button onclick="payForJob(${i})">Pay Securely</button>`:""}
+
+${job.workerName && job.status==="In Progress" ? `<button onclick="completeJob(${i})">Complete Job</button>`:""}
+
+</div>
+
+`;
+
+}
+
+});
+
+}
+
+function loadJobs(){
+
+let container=document.getElementById("jobsList");
+container.innerHTML="";
+
+jobs.forEach((job,i)=>{
+
+let whatsapp="https://wa.me/"+job.phone;
+
+container.innerHTML+=`
+
+<div class="job">
+
+<b>${job.title}</b><br>
+
+Owner: ${job.ownerName}<br>
+
+Salary: ${job.salary}<br>
+
+Time: ${job.time}<br>
+
+Status: ${job.status}<br>
+
+Payment: ${job.paymentStatus}
+
+<br>
+
+Phone: <a href="${whatsapp}" target="_blank">${job.phone}</a>
+
+<br><br>
+
+${job.status==="Open" ? `<button onclick="applyJob(${i})">Apply</button>`:""}
+
+${job.workerName===currentUser.name ? `
+<br>Rating: ${job.rating||""}
+<br>Feedback: ${job.feedback||""}
+<button onclick="reportProblem(${i})">Report Problem</button>
+`:""}
+
+</div>
+
+`;
+
+});
+
+}
+
+function applyJob(index){
+
+jobs[index].workerName=currentUser.name;
+jobs[index].workerHealth=currentUser.health;
+jobs[index].status="In Progress";
+
+localStorage.setItem("jobs",JSON.stringify(jobs));
+
+loadJobs();
+
+}
+
+function reportProblem(index){
+
+let issue=prompt("Describe the problem");
+
+let complaint={
+worker:currentUser.name,
+job:jobs[index].title,
+issue:issue
+};
+
+complaints.push(complaint);
+
+localStorage.setItem("complaints",JSON.stringify(complaints));
+
+alert("Complaint sent to WORQIZ customer care");
+
+}
+
+let workerMap;
+let workerMarker;
+
+function startTracking(){
+
+workerMap = L.map('workerMap').setView([12.7409,77.8253],13);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(workerMap);
+
+navigator.geolocation.watchPosition(function(position){
+
+let lat=position.coords.latitude;
+let lng=position.coords.longitude;
+
+if(workerMarker){
+workerMap.removeLayer(workerMarker);
+}
+
+workerMarker=L.marker([lat,lng]).addTo(workerMap);
+
+workerMap.setView([lat,lng],15);
+
+currentUser.liveLocation={lat,lng};
+
+});
+
+}
+
+function sendSOS(){
+
+if(!currentUser.liveLocation){
+alert("Start tracking first");
+return;
+}
+
+let lat=currentUser.liveLocation.lat;
+let lng=currentUser.liveLocation.lng;
+
+let mapLink="https://maps.google.com/?q="+lat+","+lng;
+
+alert("SOS Sent with location: "+mapLink);
+
+}
+
+function initMap(){
+
+var map=L.map('map').setView([12.7409,77.8253],13);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let marker;
+
+map.on('click',function(e){
+
+if(marker){
+map.removeLayer(marker);
+}
+
+marker=L.marker(e.latlng).addTo(map);
+
+jobLocation=e.latlng;
+
+});
+
+}
+
+</script>
+
+</body>
+</html>
